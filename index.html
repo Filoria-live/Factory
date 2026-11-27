@@ -1,1 +1,274 @@
 
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Core Factory</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #101714;
+    color: #e5eee8;
+    font-family: Arial, sans-serif;
+    overflow: hidden;
+}
+
+header {
+    height: 55px;
+    background: #19251f;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 15px;
+    border-bottom: 1px solid #35483c;
+}
+
+header strong {
+    color: #80d99c;
+    font-size: 20px;
+}
+
+.resources {
+    display: flex;
+    gap: 12px;
+    font-size: 13px;
+}
+
+main {
+    display: flex;
+    height: calc(100dvh - 55px);
+}
+
+#game {
+    flex: 1;
+    min-width: 0;
+    position: relative;
+    overflow: hidden;
+    background: #26352c;
+}
+
+canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+#menu {
+    width: 125px;
+    flex-shrink: 0;
+    background: #19251f;
+    border-left: 1px solid #35483c;
+    padding: 10px 7px;
+    overflow-y: auto;
+}
+
+#menu h3 {
+    font-size: 14px;
+    margin: 5px 0 12px;
+    color: #80d99c;
+}
+
+.build {
+    width: 100%;
+    padding: 12px 4px;
+    margin-bottom: 7px;
+    border: 1px solid #405b49;
+    border-radius: 6px;
+    background: #25372c;
+    color: white;
+    font-size: 12px;
+}
+
+.build.active {
+    background: #376b48;
+    border-color: #80d99c;
+}
+
+#hint {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    background: #101714dd;
+    padding: 7px 10px;
+    border-radius: 5px;
+    font-size: 11px;
+    pointer-events: none;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <strong>CORE FACTORY</strong>
+    <div class="resources">
+        <span>Медь: 0</span>
+        <span>Свинец: 0</span>
+    </div>
+</header>
+
+<main>
+
+<div id="game">
+    <canvas id="canvas"></canvas>
+    <div id="hint">Нажимай на поле для строительства</div>
+</div>
+
+<aside id="menu">
+    <h3>СТРОИТЕЛЬСТВО</h3>
+
+    <button class="build active" data-type="core">
+        Ядро
+    </button>
+
+    <button class="build" data-type="drill">
+        Бур
+    </button>
+
+    <button class="build" data-type="conveyor">
+        Конвейер
+    </button>
+
+    <button class="build" data-type="factory">
+        Завод
+    </button>
+
+    <button class="build" data-type="turret">
+        Турель
+    </button>
+</aside>
+
+</main>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+const TILE = 40;
+
+let selected = "core";
+let buildings = [];
+
+let cameraX = 0;
+let cameraY = 0;
+
+function resize() {
+    canvas.width = canvas.clientWidth;
+    canvas.height = canvas.clientHeight;
+    draw();
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = "#26352c";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const startX = Math.floor(cameraX / TILE);
+    const startY = Math.floor(cameraY / TILE);
+
+    for (let x = 0; x < canvas.width / TILE + 2; x++) {
+        for (let y = 0; y < canvas.height / TILE + 2; y++) {
+            const px = x * TILE - cameraX % TILE;
+            const py = y * TILE - cameraY % TILE;
+
+            ctx.fillStyle =
+                (x + startX + y + startY) % 2 === 0
+                ? "#293a30"
+                : "#2c3e33";
+
+            ctx.fillRect(px, py, TILE, TILE);
+
+            ctx.strokeStyle = "#405448";
+            ctx.strokeRect(px, py, TILE, TILE);
+        }
+    }
+
+    buildings.forEach(building => {
+        const x = building.x * TILE - cameraX;
+        const y = building.y * TILE - cameraY;
+
+        const colors = {
+            core: "#e5bd45",
+            drill: "#8999a3",
+            conveyor: "#bd8b4e",
+            factory: "#668eae",
+            turret: "#a65c58"
+        };
+
+        ctx.fillStyle = colors[building.type] || "#ffffff";
+        ctx.fillRect(x + 4, y + 4, TILE - 8, TILE - 8);
+
+        ctx.strokeStyle = "#111";
+        ctx.strokeRect(x + 4, y + 4, TILE - 8, TILE - 8);
+
+        ctx.fillStyle = "#101714";
+        ctx.font = "20px Arial";
+        ctx.textAlign = "center";
+
+        const symbols = {
+            core: "◆",
+            drill: "⚙",
+            conveyor: "→",
+            factory: "▣",
+            turret: "⌖"
+        };
+
+        ctx.fillText(
+            symbols[building.type],
+            x + TILE / 2,
+            y + TILE / 2 + 7
+        );
+    });
+}
+
+canvas.addEventListener("click", event => {
+    const rect = canvas.getBoundingClientRect();
+
+    const x = Math.floor(
+        (event.clientX - rect.left + cameraX) / TILE
+    );
+
+    const y = Math.floor(
+        (event.clientY - rect.top + cameraY) / TILE
+    );
+
+    const occupied = buildings.some(
+        b => b.x === x && b.y === y
+    );
+
+    if (occupied) return;
+
+    buildings.push({
+        x,
+        y,
+        type: selected
+    });
+
+    draw();
+});
+
+document.querySelectorAll(".build").forEach(button => {
+    button.addEventListener("click", () => {
+        selected = button.dataset.type;
+
+        document.querySelectorAll(".build").forEach(b => {
+            b.classList.remove("active");
+        });
+
+        button.classList.add("active");
+    });
+});
+
+resize();
+window.addEventListener("resize", resize);
+</script>
+
+</body>
+</html>
